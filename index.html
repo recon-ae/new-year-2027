@@ -14,7 +14,7 @@ padding:6px 10px;font:12px monospace;cursor:pointer}
 </head>
 <body>
 <canvas id="c"></canvas>
-<button id="again">Yana korishga nima deysiz</button>
+<button id="again">Qayta ishga tushirish</button>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d');
 const MONO='Consolas,"DejaVu Sans Mono",monospace';
@@ -54,16 +54,10 @@ async def transfer(buf: Buffer):
     async for mem in dump(2026):
         offset = buf.write(mem.payload)
         print(f"[+] 0x{offset:08x} {mem.checksum[:32]} OK")
-        await asyncio.sleep(0)
-
-def verify(buf: Buffer) -> bool:
-    crc = zlib.crc32(buf.data[:buf.head])
-    return crc != 0
 
 async def main():
     buf = Buffer()
     await transfer(buf)
-    assert verify(buf), "xotira buzilgan"
     print("[*] 2026 arxivlandi")
     print("[*] 2027 yuklanmoqda...")
 
@@ -73,45 +67,45 @@ const hex=n=>[...Array(n)].map(()=>(Math.random()*16|0).toString(16)).join('');
 const CODE=[];
 SRC.forEach((l,i)=>{CODE.push(l);if(i%3==2)CODE.push(`[ok] 0x${hex(8)}  ${hex(16)}  sync ${i*2}%`)});
 const TOTAL=CODE.reduce((a,l)=>a+l.length+1,0)*.9;
+const BOOM=12.9;
 
-let W,H,fs,parts=[],rain=[],chips=null,start=performance.now();
+let W,H,fs,parts=[],rain=[],trail=[],dust=null,start=performance.now();
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const clamp=v=>Math.max(0,Math.min(1,v));
 const ease=v=>v*v*(3-2*v);
 const lerp=(a,b,t)=>a+(b-a)*t;
 
+const spr=document.createElement('canvas');spr.width=spr.height=128;
+{const x=spr.getContext('2d'),q=x.createRadialGradient(64,64,0,64,64,64);
+q.addColorStop(0,'#fff');q.addColorStop(.12,'#fef08a');q.addColorStop(.35,'rgba(250,180,21,.35)');q.addColorStop(1,'rgba(250,150,0,0)');
+x.fillStyle=q;x.fillRect(0,0,128,128);}
+function orb(x,y,r,a=1){g.globalAlpha=clamp(a);g.drawImage(spr,x-r,y-r,r*2,r*2);g.globalAlpha=1;}
+function stroke(color,w){g.strokeStyle=color;g.lineWidth=w;g.lineCap='round';g.stroke();g.beginPath();}
+function seg(a,b){g.moveTo(a[0],a[1]);g.lineTo(b[0]+.1,b[1]+.1);}
+
 function resize(){
-  const r=Math.min(devicePixelRatio||1,2.5);
+  const r=Math.min(devicePixelRatio||1,2);
   W=Math.round(innerWidth);H=Math.round(innerHeight);
   cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);
-  chips=null;
-
-  // matn nuqtalari
+  dust=null;
   const o=document.createElement('canvas');o.width=W;o.height=H;
   const x=o.getContext('2d',{willReadFrequently:true});
   x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';
   x.font=`bold 60px ${MONO}`;
   fs=Math.min(60*W*.94/x.measureText(TEXT[0]).width,H*.085,64);
-  TEXT.forEach((t,i)=>{
-    x.font=`bold ${i<2?fs:fs*.8}px ${MONO}`;
-    x.fillText(t,W/2,H*.44+i*fs*1.6);
-  });
-  const d=x.getImageData(0,0,W,H).data,step=fs>40?3:2,bottom=H*.44+fs*3.2;
+  TEXT.forEach((t,i)=>{x.font=`bold ${i<2?fs:fs*.8}px ${MONO}`;x.fillText(t,W/2,H*.44+i*fs*1.6);});
+  const d=x.getImageData(0,0,W,H).data,step=fs>40?3:2;
   parts=[];
   for(let py=0;py<H;py+=step)for(let px=0;px<W;px+=step)
     if(d[(py*W+px)*4+3]>130){
-      const a=rnd(0,6.283),m=Math.sqrt(Math.random());
+      const a=rnd(0,6.283),m=Math.pow(Math.random(),.4);
       parts.push({x:px,y:py,s:step*.9,
-        bx:W/2+Math.cos(a)*m*W*.46,
-        by:H*.18+Math.sin(a)*m*H*.14,
-        d:(bottom-py)/(fs*4)*.9+rnd(0,.9), // pastki qator birinchi to'ladi
-        T:rnd(1.1,1.7)});
+        bx:Math.cos(a)*m*W*.46,by:Math.sin(a)*m*H*.17,
+        d:(H*.44+fs*3.2-py)/(fs*4)*.9+rnd(0,1),T:rnd(1.2,2),w:rnd(0,6.28)});
     }
-  rain=Array.from({length:Math.min(500,W*.6|0)},()=>(
-    {x:rnd(-.5,.5),o:rnd(0,1),v:rnd(.1,.28),s:rnd(1,2.8)}));
+  rain=Array.from({length:Math.min(400,W*.5|0)},()=>({x:rnd(-.5,.5),o:rnd(0,1),v:rnd(.1,.26),s:rnd(1,2.5)}));
+  trail=Array.from({length:160},()=>({k:rnd(0,1),vx:rnd(-45,45),vy:rnd(-10,70)}));
 }
-
-function dot(x,y,s,color){g.fillStyle=color;g.fillRect(x-s/2,y-s/2,s,s);}
 
 function terminal(t){
   if(t>5.6)return;
@@ -119,7 +113,7 @@ function terminal(t){
   const x=(W-w)/2,y=(H-h)/2-ease(clamp((t-4.5)/1.1))*(H/2+h);
   g.globalAlpha=clamp(t*3);
   g.fillStyle='#020a04';g.fillRect(x,y,w,h);
-  g.strokeStyle='#22c55e';g.strokeRect(x,y,w,h);
+  g.strokeStyle='#22c55e';g.lineWidth=1;g.strokeRect(x,y,w,h);
   g.fillStyle='#22c55e';g.fillRect(x,y,w,26);
   g.textBaseline='middle';g.textAlign='left';
   g.font=`bold 12px ${MONO}`;g.fillStyle='#000';g.fillText('recon@kali: ~',x+10,y+13);
@@ -131,88 +125,124 @@ function terminal(t){
   g.globalAlpha=1;
 }
 
-// ekrandagi kod so'zlarini hisoblash
 function layout(typed,top){
   const size=Math.max(10,Math.min(14,W/36)),lh=size*1.45;
   g.font=`${size}px ${MONO}`;
   const cw=g.measureText('m').width,shown=[];
   let n=typed;
-  for(const l of CODE){
-    if(n<=0)break;
-    shown.push(l.slice(0,Math.ceil(n)));n-=l.length+1;
-  }
-  const max=Math.floor((H*.9-top)/lh),list=[];
-  const left=W>700?W*.12:10;
+  for(const l of CODE){if(n<=0)break;shown.push(l.slice(0,Math.ceil(n)));n-=l.length+1;}
+  const max=Math.floor((H*.82-top)/lh),list=[],left=W>700?W*.12:10;
   shown.slice(-max).forEach((l,i)=>{
-    const re=/\S+/g;let m;
-    while((m=re.exec(l)))list.push({w:m[0],x:left+m.index*cw,y:top+i*lh,d:rnd(0,.3),c:l[0]=='['?'#166534':'#4ade80'});
+    for(let j=0;j<l.length;j++)
+      if(l[j]!=' ')list.push({c:l[j],x:left+j*cw,y:top+i*lh,col:l[0]=='['?'#166534':'#4ade80'});
   });
-  const last=shown[shown.length-1]||'';
-  list.cur={x:left+last.length*cw+2,y:top+(Math.min(shown.length,max)-1)*lh,s:size};
   return list;
 }
 
+// kod harflari uchqunga aylanib, girdob bo'lib yig'iladi
 function code(t){
-  if(t<4.8||t>10.8)return;
+  if(t<4.8||t>11.8)return;
   g.textBaseline='middle';g.textAlign='left';
   const top=Math.max(48,(H/2+105)*(1-ease(clamp((t-4.5)/1.6))));
+  const cx=W/2,cy=H*.82;
   if(t<9.3){
-    const list=layout(Math.min(TOTAL,(t-4.8)/4*TOTAL),top);
-    for(const c of list){g.fillStyle=c.c;g.fillText(c.w,c.x,c.y);}
-    if(Math.floor(t*4)%2)dot(list.cur.x+4,list.cur.y,list.cur.s*.7,'#4ade80');
+    for(const c of layout(Math.min(TOTAL,(t-4.8)/4*TOTAL),top)){g.fillStyle=c.col;g.fillText(c.c,c.x,c.y);}
     return;
   }
-  if(!chips)chips=layout(TOTAL,48);
-  for(const c of chips){
-    const k=ease(clamp((t-9.3-c.d)/1.1));
-    if(k>=1)continue;
-    g.fillStyle=k>.3?'#facc15':c.c;
-    g.globalAlpha=1-k*.6;
-    g.fillText(c.w,lerp(c.x,W/2,k),lerp(c.y,H*.82,k));
+  if(!dust){
+    dust=layout(TOTAL,48);
+    for(const c of dust){
+      const dx=cx-c.x,dy=cy-c.y;
+      c.mx=c.x+dx*.5-dy*.7;c.my=c.y+dy*.5+dx*.7; // aylanma yo'l
+      c.d=Math.hypot(dx,dy)/Math.hypot(W,H)*.7+rnd(0,.5);
+      c.T=rnd(.9,1.4);
+    }
   }
-  g.globalAlpha=1;
+  const at=(c,q)=>{const e=q*q,u=1-e;
+    return[u*u*c.x+2*u*e*c.mx+e*e*cx,u*u*c.y+2*u*e*c.my+e*e*cy];};
+  g.beginPath();
+  for(const c of dust){
+    const q=(t-9.3-c.d)/c.T;
+    if(q<=0){g.fillStyle=c.col;g.fillText(c.c,c.x,c.y);}
+    else if(q<1)seg(at(c,Math.max(0,q-.07)),at(c,q));
+  }
+  g.globalCompositeOperation='lighter';
+  stroke('#facc15',1.6);
+  g.globalCompositeOperation='source-over';
 }
 
-function orb(x,y,r){
-  const q=g.createRadialGradient(x,y,0,x,y,r);
-  q.addColorStop(0,'#fffde7');q.addColorStop(.3,'#facc15');q.addColorStop(1,'rgba(250,204,21,0)');
-  g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,6.283);g.fill();
+// zaryad va kometa
+function rocket(t){
+  const cx=W/2,low=H*.82,high=H*.18;
+  g.globalCompositeOperation='lighter';
+  if(t>9.9&&t<11.6){
+    const k=clamp((t-9.9)/1.7);
+    orb(cx,low,20+k*90+Math.sin(t*30)*6*k,k*1.5);
+    for(let i=0;i<3;i++){ // aylanuvchi energiya halqalari
+      g.beginPath();g.ellipse(cx,low,(1-k*.6)*(60+i*22),(1-k*.6)*(18+i*7),i*1.05+t*3,0,4.5);
+      stroke(`rgba(250,204,21,${k*.7})`,1.5);
+    }
+  }
+  const at=k=>[cx+Math.sin(k*14)*5*(1-k),lerp(low,high,k<.5?2*k*k:1-2*(1-k)*(1-k))];
+  const k=(t-11.6)/1.3;
+  if(k>=0&&k<1){
+    orb(cx,low,130,.8-k*2); // otilish chaqnashi
+    g.beginPath();
+    for(let i=24;i>0;i--){
+      seg(at(Math.max(0,k-i*.012)),at(Math.max(0,k-(i-1)*.012)));
+      stroke(`rgba(255,${190+(24-i)*2},60,${1-i/25})`,(25-i)*.3);
+    }
+    const h=at(k);
+    orb(h[0],h[1],38+Math.sin(t*50)*5);orb(h[0],h[1],14);
+  }
+  for(const s of trail){ // kometadan to'kilayotgan uchqunlar
+    const age=t-11.6-s.k*1.3;
+    if(age>0&&age<.8){const p=at(s.k);orb(p[0]+s.vx*age,p[1]+s.vy*age+90*age*age,4,1-age/.8);}
+  }
+  g.globalCompositeOperation='source-over';
 }
 
+// portlash, so'zlar va tushayotgan zarrachalar
 function salute(t){
-  if(t>9.6&&t<10.9)orb(W/2,H*.82,12+(t-9.6)*48);
-  if(t>=10.9&&t<11.9){const k=t-10.9;orb(W/2,lerp(H*.82,H*.18,1-(1-k)*(1-k)),18);}
-  const u=t-11.9;
+  const u=t-BOOM;
   if(u<0)return;
-  if(u<.4)orb(W/2,H*.18,60+u*300);
-  const boom=1-Math.pow(1-clamp(u/.8),3);
-
-  // so'z yasaydigan zarrachalar
-  for(const p of parts){
-    const q=clamp((u-.8-p.d)/p.T);
-    const sx=lerp(W/2,p.bx,boom),sy=lerp(H*.18,p.by,boom)+Math.min(u,.8+p.d)*14;
-    const x=lerp(sx,p.x,1-(1-q)*(1-q)); // yon tomonga siljish
-    const y=lerp(sy,p.y,q*q);            // tezlashib tushish
-    dot(x,y,p.s,q<1?'#facc15':'#fef08a');
+  const cx=W/2,cy=H*.18;
+  g.globalCompositeOperation='lighter';
+  if(u<.7){
+    orb(cx,cy,60+u*400,1-u/.7);
+    g.beginPath();g.arc(cx,cy,u*Math.max(W,H)*.6,0,6.283);
+    stroke(`rgba(254,240,138,${1-u/.7})`,2);
   }
-  // tushishda davom etadigan zarrachalar
-  g.globalAlpha=clamp(u-.3);
+  const at=(p,v)=>{
+    const boom=1-Math.exp(-4.5*v),q=clamp((v-.8-p.d)/p.T);
+    const sx=cx+p.bx*boom,sy=cy+p.by*boom+Math.min(v,.8+p.d)**2*9;
+    return[lerp(sx,p.x,ease(q))+Math.sin(q*9+p.w)*14*q*(1-q),lerp(sy,p.y,q*q*(2-q))];
+  };
+  g.beginPath();
+  const done=[];
+  for(const p of parts){
+    if((u-.8-p.d)/p.T>=1)done.push(p);
+    else seg(at(p,Math.max(0,u-.05)),at(p,u));
+  }
+  stroke('#facc15',1.5);
   for(const r of rain){
     const f=(r.o+u*r.v)%1;
-    dot(W/2+r.x*W*(.7+f*.5),H*.18+f*H*.86,r.s,f<.5?'#facc15':'#ca8a04');
+    orb(cx+r.x*W*(.7+f*.5),cy+f*H*.86,r.s*3,clamp(u-.3)*(1-f*.6));
   }
-  g.globalAlpha=1;
+  g.globalCompositeOperation='source-over';
+  g.fillStyle='#fef08a';
+  for(const p of done)g.fillRect(p.x-p.s/2,p.y-p.s/2,p.s,p.s);
 }
 
 function frame(now){
   const t=Math.max(0,(now-start)/1000);
-  g.fillStyle=t>10.9?'rgba(0,0,0,.3)':'#000'; // tushayotganda iz qoldiradi
+  g.fillStyle=t>9.3?'rgba(0,0,0,.4)':'#000';
   g.fillRect(0,0,W,H);
-  code(t);terminal(t);salute(t);
+  code(t);terminal(t);rocket(t);salute(t);
   requestAnimationFrame(frame);
 }
 
-document.getElementById('again').onclick=()=>{start=performance.now();chips=null;};
+document.getElementById('again').onclick=()=>{start=performance.now();dust=null;};
 addEventListener('resize',resize);
 resize();
 requestAnimationFrame(frame);
