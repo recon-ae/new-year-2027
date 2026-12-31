@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2027 — Yangi yilingiz bilan</title>
+  <title>2027 — RECON</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #030712;
+      background: #040711;
       font-family: 'Fira Code', 'Consolas', 'Courier New', monospace;
     }
     canvas {
@@ -18,34 +18,27 @@
       width: 100vw;
       height: 100vh;
     }
-    #hud {
+    #replayBtn {
       position: fixed;
-      top: 16px;
-      right: 18px;
-      z-index: 10;
-      display: flex;
-      gap: 10px;
-    }
-    button {
-      background: rgba(15, 23, 42, 0.78);
+      top: 14px;
+      right: 16px;
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.72);
       color: #fde047;
       border: 1px solid rgba(250, 204, 21, 0.45);
-      padding: 8px 14px;
+      padding: 7px 13px;
       border-radius: 8px;
       font-family: inherit;
       font-size: 12px;
       cursor: pointer;
-      backdrop-filter: blur(8px);
     }
-    button:hover {
+    #replayBtn:hover {
       background: rgba(250, 204, 21, 0.16);
     }
   </style>
 </head>
 <body>
-  <div id="hud">
-    <button id="replayBtn">Qayta ishga tushirish</button>
-  </div>
+  <button id="replayBtn">Qayta ishga tushirish</button>
   <canvas id="scene"></canvas>
 
   <script>
@@ -54,29 +47,28 @@
 
     let W = 0, H = 0, dpr = 1;
     let landmarkDots = [];
-    let codeLines = [];
-    let textParticles = [];
+    let codeStream = [];
+    let burstParticles = [];
     let rocket = null;
-    let startTime = 0;
-    let phase = 'code'; // 'code' -> 'implode' -> 'launch' -> 'burst_text'
-    let imploded = false;
-    let launched = false;
-    let exploded = false;
     let rafId = null;
 
-    const SNIPPETS = [
-      "const year = 2027;",
-      "import { registan, tashkentTower } from '@uz/landmarks';",
-      "const greeting = '2027 Yangi yilingiz bilan';",
-      "function compileCelebration(target) {",
-      "  const nodes = collectParticles(target, { color: '#facc15' });",
-      "  return nodes.filter(n => n.clarity > 0.85);",
-      "}",
-      "const status = { bugs: 0, uptime: '100%', latency: '0ms' };",
-      "await deployLandmarks([registan, tashkentTower]);",
-      "const rocket = launchSingleFirework({ x: 0.5, text: greeting });",
-      "if (rocket.reachedApex) renderGoldConstellation(rocket.particles);",
-      "// RECON — Yangi yil protokoli tayyorlanmoqda..."
+    let startTime = 0;
+    let lastFrame = 0;
+    let burstTime = 0;
+    let launched = false;
+    let exploded = false;
+
+    const CODE_LINES = [
+      "const prevYear = 2026;",
+      "const memories = snapshot(prevYear);",
+      "buffer.save('2026_memories', memories);",
+      "await transferToMemory({ year: 2027, keep: 'lessons' });",
+      "const wish = 'Yangi yilingiz bilan 2027';",
+      "const blessing = 'baxt, omad olib kelsin';",
+      "const author = 'RECON';",
+      "const orb = gatherBottomCenter(codeNodes);",
+      "orb.tint('#facc15');",
+      "launchUpward(orb, { spreadGreeting: true });"
     ];
 
     function resize() {
@@ -86,108 +78,83 @@
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      buildLandmarkDots();
-      buildCodeLines();
-      if (phase === 'burst_text') {
-        buildTextTargets();
-      }
+      buildLandmarks();
+      if (exploded) buildGreetingParticles();
     }
 
-    function drawRegistanSilhouette(g, x, y, w, h) {
+    function drawRegistan(g, x, y, w, h) {
       g.fillStyle = '#ffffff';
-      g.strokeStyle = '#ffffff';
+      g.fillRect(x, y + h * 0.86, w, h * 0.14);
 
-      // Asosiy platforma
-      g.fillRect(x, y + h * 0.84, w, h * 0.16);
-
-      // Uchta madrasa bloki (chap, markaz, o'ng)
       const blocks = [
-        { bx: x + w * 0.05, bw: w * 0.27, bh: h * 0.56, domeR: w * 0.055 },
-        { bx: x + w * 0.365, bw: w * 0.27, bh: h * 0.46, domeR: w * 0.068 },
-        { bx: x + w * 0.68, bw: w * 0.27, bh: h * 0.56, domeR: w * 0.055 }
+        { bx: x + w * 0.04, bw: w * 0.27, bh: h * 0.56, domeR: w * 0.052 },
+        { bx: x + w * 0.365, bw: w * 0.27, bh: h * 0.46, domeR: w * 0.064 },
+        { bx: x + w * 0.69, bw: w * 0.27, bh: h * 0.56, domeR: w * 0.052 }
       ];
 
       blocks.forEach((b) => {
-        const topY = y + h * 0.84 - b.bh;
+        const topY = y + h * 0.86 - b.bh;
         g.fillRect(b.bx, topY, b.bw, b.bh);
+        g.clearRect(b.bx + b.bw * 0.34, topY + b.bh * 0.25, b.bw * 0.32, b.bh * 0.75);
 
-        // Peshtoq ravoqi (kesma)
-        g.clearRect(b.bx + b.bw * 0.33, topY + b.bh * 0.22, b.bw * 0.34, b.bh * 0.78);
-
-        // Gumbaz
         g.beginPath();
         g.arc(b.bx + b.bw * 0.5, topY, b.domeR, Math.PI, 0);
         g.fill();
 
-        // Yon minoralar
-        const mw = Math.max(4, w * 0.015);
+        const mw = Math.max(4, w * 0.014);
         g.fillRect(b.bx - mw * 0.6, topY - h * 0.12, mw, b.bh + h * 0.12);
         g.fillRect(b.bx + b.bw - mw * 0.4, topY - h * 0.12, mw, b.bh + h * 0.12);
       });
     }
 
-    function drawTashkentTowerSilhouette(g, cx, baseY, height) {
+    function drawTashkentTower(g, cx, baseY, height) {
       g.fillStyle = '#ffffff';
-      // Uch oyoqli tayanch
       g.beginPath();
-      g.moveTo(cx - height * 0.09, baseY);
-      g.lineTo(cx - height * 0.022, baseY - height * 0.36);
-      g.lineTo(cx + height * 0.022, baseY - height * 0.36);
-      g.lineTo(cx + height * 0.09, baseY);
+      g.moveTo(cx - height * 0.085, baseY);
+      g.lineTo(cx - height * 0.02, baseY - height * 0.36);
+      g.lineTo(cx + height * 0.02, baseY - height * 0.36);
+      g.lineTo(cx + height * 0.085, baseY);
       g.closePath();
       g.fill();
 
-      // Asosiy ustun
-      g.fillRect(cx - height * 0.016, baseY - height * 0.78, height * 0.032, height * 0.45);
+      g.fillRect(cx - height * 0.015, baseY - height * 0.78, height * 0.03, height * 0.45);
 
-      // Kuzatuv maydonchasi (halqa)
       g.beginPath();
-      g.ellipse(cx, baseY - height * 0.56, height * 0.055, height * 0.026, 0, 0, Math.PI * 2);
+      g.ellipse(cx, baseY - height * 0.56, height * 0.055, height * 0.025, 0, 0, Math.PI * 2);
       g.fill();
       g.beginPath();
       g.ellipse(cx, baseY - height * 0.68, height * 0.036, height * 0.017, 0, 0, Math.PI * 2);
       g.fill();
 
-      // Antena shpili
-      g.fillRect(cx - height * 0.005, baseY - height, height * 0.01, height * 0.24);
+      g.fillRect(cx - height * 0.0045, baseY - height, height * 0.009, height * 0.24);
     }
 
-    function buildLandmarkDots() {
+    function buildLandmarks() {
       const off = document.createElement('canvas');
       off.width = Math.max(320, Math.floor(W));
       off.height = Math.max(240, Math.floor(H));
       const g = off.getContext('2d');
-      g.clearRect(0, 0, off.width, off.height);
 
-      // Registon maydoni — chap va markaziy-chap keng fon
-      const regW = Math.min(W * 0.58, 660);
-      const regH = Math.min(H * 0.34, 250);
-      const regX = W * 0.05;
-      const regY = H - regH - 12;
-      drawRegistanSilhouette(g, regX, regY, regW, regH);
+      const regW = Math.min(W * 0.56, 640);
+      const regH = Math.min(H * 0.31, 230);
+      drawRegistan(g, W * 0.04, H - regH - 10, regW, regH);
 
-      // Toshkent teleminorasi — o'ng tomonda baland siluet
-      const towerH = Math.min(H * 0.62, 460);
-      const towerX = W * 0.83;
-      const towerY = H - 12;
-      drawTashkentTowerSilhouette(g, towerX, towerY, towerH);
+      const towerH = Math.min(H * 0.58, 440);
+      drawTashkentTower(g, W * 0.85, H - 10, towerH);
 
-      const img = g.getImageData(0, 0, off.width, off.height).data;
-      const step = Math.max(6, Math.round(Math.min(W, H) / 130));
+      const data = g.getImageData(0, 0, off.width, off.height).data;
+      const step = Math.max(6, Math.round(Math.min(W, H) / 135));
       const dots = [];
 
       for (let y = 0; y < off.height; y += step) {
         for (let x = 0; x < off.width; x += step) {
           const idx = (y * off.width + x) * 4;
-          if (img[idx + 3] > 140) {
-            const jitterX = (Math.random() - 0.5) * 1.8;
-            const jitterY = (Math.random() - 0.5) * 1.8;
+          if (data[idx + 3] > 130) {
             dots.push({
-              x: x + jitterX,
-              y: y + jitterY,
-              r: Math.random() * 1.4 + 1.1,
-              phase: Math.random() * Math.PI * 2,
-              bright: 0.55 + Math.random() * 0.45
+              x: x + (Math.random() - 0.5) * 1.4,
+              y: y + (Math.random() - 0.5) * 1.4,
+              r: Math.random() * 1.25 + 1.0,
+              phase: Math.random() * Math.PI * 2
             });
           }
         }
@@ -195,86 +162,26 @@
       landmarkDots = dots;
     }
 
-    function buildCodeLines() {
-      const lineH = 22;
-      const count = Math.ceil(H / lineH) + 2;
-      codeLines = [];
-      for (let i = 0; i < count; i++) {
-        const text = SNIPPETS[i % SNIPPETS.length];
-        const x = (i % 3) * 34 + 14;
-        const y = i * lineH + 18;
-        const cx = W * 0.5 + (Math.random() - 0.5) * 80;
-        const cy = H * 0.45 + (Math.random() - 0.5) * 60;
-        codeLines.push({
-          text,
-          x,
-          y,
-          cx,
-          cy,
-          speed: 14 + (i % 5) * 4,
-          alpha: 0.45 + (i % 4) * 0.14
+    function initCodeStream() {
+      codeStream = [];
+      const baseX = Math.max(24, W * 0.14);
+      const baseY = H * 0.56;
+      for (let i = 0; i < CODE_LINES.length; i++) {
+        codeStream.push({
+          text: CODE_LINES[i],
+          x: baseX + (i % 3) * 18,
+          y: baseY + i * 24,
+          alpha: 1
         });
       }
     }
 
-    function buildTextTargets() {
-      const off = document.createElement('canvas');
-      off.width = Math.max(400, Math.floor(W));
-      off.height = Math.max(240, Math.floor(H));
-      const g = off.getContext('2d');
-
-      const fontSize = Math.max(24, Math.min(W * 0.056, 66));
-      g.fillStyle = '#ffffff';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.font = `700 ${fontSize}px 'Fira Code', 'Segoe UI', sans-serif`;
-
-      const line1 = '2027';
-      const line2 = 'Yangi yilingiz bilan';
-      const centerY = H * 0.36;
-      g.fillText(line1, W * 0.5, centerY - fontSize * 0.65);
-      g.fillText(line2, W * 0.5, centerY + fontSize * 0.55);
-
-      const data = g.getImageData(0, 0, off.width, off.height).data;
-      const step = Math.max(4, Math.round(fontSize / 13));
-      const targets = [];
-
-      for (let y = 0; y < off.height; y += step) {
-        for (let x = 0; x < off.width; x += step) {
-          const idx = (y * off.width + x) * 4;
-          if (data[idx + 3] > 140) {
-            targets.push({ tx: x, ty: y });
-          }
-        }
-      }
-
-      const apexX = rocket ? rocket.x : W * 0.5;
-      const apexY = rocket ? rocket.y : H * 0.24;
-
-      textParticles = targets.map((t, i) => {
-        const angle = (i * 2.39996) % (Math.PI * 2);
-        const spread = 24 + (i % 45);
-        return {
-          x: apexX + Math.cos(angle) * spread,
-          y: apexY + Math.sin(angle) * spread,
-          vx: (t.tx - apexX) * 0.03,
-          vy: (t.ty - apexY) * 0.03 - 1.2,
-          tx: t.tx,
-          ty: t.ty,
-          size: Math.max(1.6, step * 0.42),
-          delay: Math.min(0.45, (i % 60) * 0.007),
-          hue: i % 5 === 0 ? '#fef08a' : '#facc15'
-        };
-      });
-    }
-
-    function drawLandmarks(nowSec) {
-      const pulseBase = phase === 'code' ? 0.28 : 0.92;
+    function drawLandmarks(nowSec, alphaScale) {
       for (let i = 0; i < landmarkDots.length; i++) {
         const d = landmarkDots[i];
-        const twinkle = 0.72 + 0.28 * Math.sin(nowSec * 2.4 + d.phase);
-        ctx.globalAlpha = Math.min(1, pulseBase * d.bright * twinkle);
-        ctx.fillStyle = i % 7 === 0 ? '#fef08a' : '#facc15';
+        const flicker = 0.65 + 0.35 * Math.sin(nowSec * 2.5 + d.phase);
+        ctx.globalAlpha = alphaScale * flicker;
+        ctx.fillStyle = i % 6 === 0 ? '#fef08a' : '#facc15';
         ctx.beginPath();
         ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
         ctx.fill();
@@ -282,156 +189,257 @@
       ctx.globalAlpha = 1;
     }
 
-    function drawCodePhase(elapsed, progress) {
+    function drawTerminal(elapsed) {
+      // 0.0s .. 4.3s ko'rinadi, 3.3s .. 4.3s tepaga chiqib ketadi
+      let offsetY = 0;
+      let alpha = 1;
+      if (elapsed > 3.2) {
+        const t = Math.min(1, (elapsed - 3.2) / 1.0);
+        offsetY = -t * (H * 0.52);
+        alpha = 1 - t;
+      }
+      if (alpha <= 0.02) return;
+
+      const boxW = Math.min(W * 0.86, 620);
+      const boxH = 190;
+      const boxX = (W - boxW) * 0.5;
+      const boxY = H * 0.27 + offsetY;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(9, 14, 28, 0.9)';
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.font = "14px 'Fira Code', 'Consolas', monospace";
-      const gather = phase === 'implode' ? Math.min(1, (elapsed - 2.6) / 0.65) : 0;
+      const line1 = "2026 yil hotiralar nusxa olindi";
+      const line2 = "2026 yil hotiralar buferga saqlandi";
+      const line3 = "xotiraga kochirish boshlandi";
 
-      for (let i = 0; i < codeLines.length; i++) {
-        const l = codeLines[i];
-        const visibleChars = Math.min(
-          l.text.length,
-          Math.floor((elapsed * l.speed + i * 3) % (l.text.length + 14))
-        );
-        const sub = l.text.slice(0, Math.max(1, visibleChars));
+      const l1Len = Math.min(line1.length, Math.floor(elapsed * 26));
+      ctx.fillStyle = '#fde047';
+      ctx.fillText("> " + line1.slice(0, l1Len), boxX + 20, boxY + 42);
 
-        const x = l.x + (l.cx - l.x) * gather;
-        const y = l.y + (l.cy - l.y) * gather;
-        const scale = 1 - gather * 0.65;
+      if (elapsed > 1.0) {
+        const l2Len = Math.min(line2.length, Math.floor((elapsed - 1.0) * 26));
+        ctx.fillStyle = '#93c5fd';
+        ctx.fillText("> " + line2.slice(0, l2Len), boxX + 20, boxY + 74);
+      }
+
+      if (elapsed > 2.0) {
+        const l3Len = Math.min(line3.length, Math.floor((elapsed - 2.0) * 26));
+        const pct = Math.min(100, Math.floor(((elapsed - 2.0) / 1.45) * 100));
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText("> " + line3.slice(0, l3Len) + `  [${pct}%]`, boxX + 20, boxY + 106);
+
+        const barW = boxW - 40;
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(boxX + 20, boxY + 132, barW, 10);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(boxX + 20, boxY + 132, barW * (pct / 100), 10);
+      }
+      ctx.restore();
+    }
+
+    function drawCodeAndGather(elapsed) {
+      // 3.55s da pastdan kodlar yozila boshlaydi
+      if (elapsed < 3.55) return;
+
+      const tCode = elapsed - 3.55;
+      const gatherStart = 6.2;
+      const gatherDur = 1.1;
+      const gatherT = tCode > gatherStart ? Math.min(1, (tCode - gatherStart) / gatherDur) : 0;
+
+      const targetX = W * 0.5;
+      const targetY = H * 0.88;
+
+      ctx.font = "13px 'Fira Code', 'Consolas', monospace";
+
+      for (let i = 0; i < codeStream.length; i++) {
+        const item = codeStream[i];
+        const visible = Math.min(item.text.length, Math.max(0, Math.floor(tCode * 32 - i * 6)));
+        if (visible <= 0) continue;
+
+        const sub = item.text.slice(0, visible);
+        const x = item.x + (targetX - item.x) * gatherT;
+        const y = item.y + (targetY - item.y) * gatherT;
 
         ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(scale, scale);
-        ctx.globalAlpha = l.alpha * (1 - gather * 0.45);
-        ctx.fillStyle = i % 4 === 0 ? '#fde047' : i % 2 === 0 ? '#7dd3fc' : '#cbd5e1';
-        ctx.fillText(sub, 0, 0);
+        ctx.globalAlpha = 1 - gatherT * 0.72;
+        ctx.fillStyle = gatherT > 0.35 ? '#facc15' : '#7dd3fc';
+        ctx.fillText(sub, x, y);
         ctx.restore();
       }
 
-      if (phase === 'implode') {
-        const r = 6 + gather * 26;
-        const grad = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, r);
-        grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+      // Pastki o'rtada bitta to'p bo'lib sarg'ayishi
+      if (gatherT > 0.25) {
+        const glowT = (gatherT - 0.25) / 0.75;
+        const radius = 5 + glowT * 20;
+        const grad = ctx.createRadialGradient(targetX, targetY, 1, targetX, targetY, radius);
+        grad.addColorStop(0, '#fef9c3');
+        grad.addColorStop(0.55, '#facc15');
         grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(W * 0.5, H * 0.45, r, 0, Math.PI * 2);
+        ctx.arc(targetX, targetY, radius, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    function updateAndDrawRocket(dt) {
+    function buildGreetingParticles() {
+      const off = document.createElement('canvas');
+      off.width = Math.max(420, Math.floor(W));
+      off.height = Math.max(260, Math.floor(H));
+      const g = off.getContext('2d');
+
+      const mainSize = Math.max(22, Math.min(W * 0.048, 54));
+      const subSize = Math.max(15, Math.min(W * 0.025, 28));
+
+      g.fillStyle = '#ffffff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+
+      g.font = `700 ${mainSize}px 'Fira Code', 'Segoe UI', sans-serif`;
+      g.fillText('Yangi yilingiz bilan 2027', W * 0.5, H * 0.30);
+
+      g.font = `600 ${subSize}px 'Fira Code', 'Segoe UI', sans-serif`;
+      g.fillText('baxt omad olib kelsin', W * 0.5, H * 0.40);
+
+      g.font = `500 ${Math.max(13, subSize * 0.72)}px 'Fira Code', monospace`;
+      g.fillText('hurmat bilan RECON', W * 0.5, H * 0.50);
+
+      const data = g.getImageData(0, 0, off.width, off.height).data;
+      const step = Math.max(4, Math.round(mainSize / 12));
+      const originX = rocket ? rocket.x : W * 0.5;
+      const originY = rocket ? rocket.y : H * 0.25;
+
+      const list = [];
+      for (let y = 0; y < off.height; y += step) {
+        for (let x = 0; x < off.width; x += step) {
+          const idx = (y * off.width + x) * 4;
+          if (data[idx + 3] > 130) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * 6 + 2;
+            list.push({
+              x: originX,
+              y: originY,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 2.5,
+              tx: x,
+              ty: y,
+              r: Math.max(1.3, step * 0.34),
+              color: (y < H * 0.35) ? '#fef08a' : '#facc15'
+            });
+          }
+        }
+      }
+      burstParticles = list;
+    }
+
+    function updateRocket(dt) {
       if (!rocket) return;
       rocket.trail.push({ x: rocket.x, y: rocket.y, life: 1 });
-      rocket.vy -= 520 * dt;
+      rocket.vy -= 560 * dt;
       rocket.y += rocket.vy * dt;
 
-      // Iz
       for (let i = rocket.trail.length - 1; i >= 0; i--) {
-        const t = rocket.trail[i];
-        t.life -= dt * 2.2;
-        if (t.life <= 0) {
+        const p = rocket.trail[i];
+        p.life -= dt * 2.4;
+        if (p.life <= 0) {
           rocket.trail.splice(i, 1);
           continue;
         }
-        ctx.globalAlpha = t.life * 0.85;
+        ctx.globalAlpha = p.life;
         ctx.fillStyle = '#fde047';
         ctx.beginPath();
-        ctx.arc(t.x, t.y, 3.2 * t.life, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, 3.5 * p.life, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
 
-      // Salyut boshi
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#fef9c3';
       ctx.beginPath();
-      ctx.arc(rocket.x, rocket.y, 5, 0, Math.PI * 2);
+      ctx.arc(rocket.x, rocket.y, 5.5, 0, Math.PI * 2);
       ctx.fill();
 
-      if (rocket.y <= H * 0.28 || rocket.vy < -640) {
-        phase = 'burst_text';
+      if (rocket.y <= H * 0.24) {
         exploded = true;
-        buildTextTargets();
+        burstTime = performance.now();
+        buildGreetingParticles();
+        rocket = null;
       }
     }
 
-    function updateAndDrawTextParticles(dt, elapsedSinceBurst) {
-      for (let i = 0; i < textParticles.length; i++) {
-        const p = textParticles[i];
-        if (elapsedSinceBurst < p.delay) continue;
+    function updateBurstParticles(now) {
+      const age = (now - burstTime) / 1000;
+      const settle = Math.min(1, age / 1.4);
 
-        // Salyutdan tushib kelib yozuvga joylashish
+      for (let i = 0; i < burstParticles.length; i++) {
+        const p = burstParticles[i];
         const dx = p.tx - p.x;
         const dy = p.ty - p.y;
-        p.vx = p.vx * 0.88 + dx * 0.045;
-        p.vy = p.vy * 0.88 + dy * 0.045 + 0.14;
+        p.vx = p.vx * 0.86 + dx * (0.025 + settle * 0.065);
+        p.vy = p.vy * 0.86 + dy * (0.025 + settle * 0.065) + (1 - settle) * 0.16;
         p.x += p.vx;
         p.y += p.vy;
 
-        ctx.fillStyle = p.hue;
+        ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    function resetScene() {
+    function reset() {
       if (rafId) cancelAnimationFrame(rafId);
       startTime = performance.now();
-      phase = 'code';
-      imploded = false;
+      lastFrame = startTime;
       launched = false;
       exploded = false;
-      textParticles = [];
       rocket = null;
-      buildLandmarkDots();
-      buildCodeLines();
-      lastFrame = startTime;
+      burstParticles = [];
+      buildLandmarks();
+      initCodeStream();
       rafId = requestAnimationFrame(loop);
     }
-
-    let lastFrame = performance.now();
-    let burstStart = 0;
 
     function loop(now) {
       const dt = Math.min(0.05, (now - lastFrame) / 1000);
       lastFrame = now;
       const elapsed = (now - startTime) / 1000;
-      const nowSec = now / 1000;
 
-      ctx.fillStyle = 'rgba(3, 7, 18, 0.28)';
+      ctx.fillStyle = 'rgba(4, 7, 17, 0.28)';
       ctx.fillRect(0, 0, W, H);
 
-      drawLandmarks(nowSec);
+      drawLandmarks(now / 1000, elapsed < 3.5 ? 0.35 : 0.92);
 
-      if (elapsed >= 2.6 && elapsed < 3.25) {
-        phase = 'implode';
-        imploded = true;
-      } else if (elapsed >= 3.25 && !launched) {
-        phase = 'launch';
+      if (elapsed < 4.4) {
+        drawTerminal(elapsed);
+      }
+
+      if (elapsed >= 3.55 && elapsed < 7.35) {
+        drawCodeAndGather(elapsed);
+      }
+
+      if (elapsed >= 7.35 && !launched && !exploded) {
         launched = true;
-        rocket = { x: W * 0.5, y: H * 0.45, vy: -140, trail: [] };
+        rocket = { x: W * 0.5, y: H * 0.88, vy: -180, trail: [] };
       }
 
-      if (phase === 'code' || phase === 'implode') {
-        drawCodePhase(elapsed, Math.min(1, elapsed / 3.25));
-      } else if (phase === 'launch') {
-        updateAndDrawRocket(dt);
-      } else if (phase === 'burst_text') {
-        if (!burstStart) burstStart = now;
-        updateAndDrawTextParticles(dt, (now - burstStart) / 1000);
-      }
+      if (rocket) updateRocket(dt);
+      if (exploded) updateBurstParticles(now);
 
       rafId = requestAnimationFrame(loop);
     }
 
-    document.getElementById('replayBtn').addEventListener('click', () => {
-      burstStart = 0;
-      resetScene();
-    });
-
+    document.getElementById('replayBtn').addEventListener('click', reset);
     window.addEventListener('resize', resize);
     resize();
-    resetScene();
+    reset();
   </script>
 </body>
 </html>
