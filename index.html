@@ -142,7 +142,6 @@ function layout(typed,top){
   return list;
 }
 
-// kod harflari uchqunga aylanib, girdob bo'lib yig'iladi
 function code(t){
   if(t<4.8||t>11.8)return;
   g.textBaseline='middle';g.textAlign='left';
@@ -156,7 +155,7 @@ function code(t){
     dust=layout(TOTAL,48);
     for(const c of dust){
       const dx=cx-c.x,dy=cy-c.y;
-      c.mx=c.x+dx*.5-dy*.7;c.my=c.y+dy*.5+dx*.7; // aylanma yo'l
+      c.mx=c.x+dx*.5-dy*.7;c.my=c.y+dy*.5+dx*.7;
       c.d=Math.hypot(dx,dy)/Math.hypot(W,H)*.7+rnd(0,.5);
       c.T=rnd(.9,1.4);
     }
@@ -174,14 +173,13 @@ function code(t){
   g.globalCompositeOperation='source-over';
 }
 
-// zaryad va kometa
 function rocket(t){
   const cx=W/2,low=H*.82,high=H*.18;
   g.globalCompositeOperation='lighter';
   if(t>9.9&&t<11.6){
     const k=clamp((t-9.9)/1.7);
     orb(cx,low,20+k*90+Math.sin(t*30)*6*k,k*1.5);
-    for(let i=0;i<3;i++){ // aylanuvchi energiya halqalari
+    for(let i=0;i<3;i++){
       g.beginPath();g.ellipse(cx,low,(1-k*.6)*(60+i*22),(1-k*.6)*(18+i*7),i*1.05+t*3,0,4.5);
       stroke(`rgba(250,204,21,${k*.7})`,1.5);
     }
@@ -189,7 +187,7 @@ function rocket(t){
   const at=k=>[cx+Math.sin(k*14)*5*(1-k),lerp(low,high,k<.5?2*k*k:1-2*(1-k)*(1-k))];
   const k=(t-11.6)/1.3;
   if(k>=0&&k<1){
-    orb(cx,low,130,.8-k*2); // otilish chaqnashi
+    orb(cx,low,130,.8-k*2);
     g.beginPath();
     for(let i=24;i>0;i--){
       seg(at(Math.max(0,k-i*.012)),at(Math.max(0,k-(i-1)*.012)));
@@ -198,14 +196,13 @@ function rocket(t){
     const h=at(k);
     orb(h[0],h[1],38+Math.sin(t*50)*5);orb(h[0],h[1],14);
   }
-  for(const s of trail){ // kometadan to'kilayotgan uchqunlar
+  for(const s of trail){
     const age=t-11.6-s.k*1.3;
     if(age>0&&age<.8){const p=at(s.k);orb(p[0]+s.vx*age,p[1]+s.vy*age+90*age*age,4,1-age/.8);}
   }
   g.globalCompositeOperation='source-over';
 }
 
-// portlash, so'zlar va tushayotgan zarrachalar
 function salute(t){
   const u=t-BOOM;
   if(u<0)return;
@@ -245,58 +242,87 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 
-// ---------- tovushlar ----------
-let ac,master,noiseBuf;
+// ---------- tovushlar (yangilangan) ----------
+let ac,master,noiseBuf,room;
 
-function tone(f,t,len,vol,type='sine',end=f){
+function note(f,t,len,vol,attack=.02,type='sine'){
   const o=ac.createOscillator(),v=ac.createGain(),s=ac.currentTime+t;
-  o.type=type;
-  o.frequency.setValueAtTime(f,s);
-  o.frequency.exponentialRampToValueAtTime(end,s+len);
-  v.gain.setValueAtTime(.0001,s);
-  v.gain.exponentialRampToValueAtTime(vol,s+Math.min(.03,len/3));
+  o.type=type;o.frequency.value=f;
+  v.gain.setValueAtTime(0,s);
+  v.gain.linearRampToValueAtTime(vol,s+attack);
   v.gain.exponentialRampToValueAtTime(.0001,s+len);
-  o.connect(v).connect(master);
+  o.connect(v);v.connect(master);v.connect(room);
   o.start(s);o.stop(s+len);
 }
 
-function noise(t,len,vol,from,to,type='bandpass'){
+function puff(t,len,vol,from,to,type){
   const n=ac.createBufferSource(),q=ac.createBiquadFilter(),v=ac.createGain(),s=ac.currentTime+t;
   n.buffer=noiseBuf;n.loop=true;q.type=type;
   q.frequency.setValueAtTime(from,s);
   q.frequency.exponentialRampToValueAtTime(to,s+len);
   v.gain.setValueAtTime(vol,s);
   v.gain.exponentialRampToValueAtTime(.0001,s+len);
-  n.connect(q).connect(v).connect(master);
-  n.start(s);n.stop(s+len);
+  n.connect(q);q.connect(v);v.connect(master);
+  n.start(s,Math.random());n.stop(s+len);
+}
+
+function key(t){
+  puff(t,.018,rnd(.25,.4),rnd(2200,3200),1500,'bandpass');
+  puff(t,.06,rnd(.3,.45),rnd(350,500),150,'lowpass');
+  puff(t+rnd(.05,.07),.012,.08,3500,2500,'bandpass');
 }
 
 function play(){
   if(ac)ac.close();
   ac=new AudioContext();
-  master=ac.createDynamicsCompressor();
-  master.connect(ac.destination);
+  const soft=ac.createBiquadFilter(),comp=ac.createDynamicsCompressor();
+  soft.type='lowpass';soft.frequency.value=5000;
+  master=ac.createGain();master.gain.value=.7;
+  master.connect(soft);soft.connect(comp);comp.connect(ac.destination);
+
   noiseBuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);
   const d=noiseBuf.getChannelData(0);
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
 
-  for(let t=.4;t<3.2;t+=rnd(.07,.11))noise(t,.035,.25,2500,1800); // terminal
-  for(let t=4.9;t<8.8;t+=rnd(.05,.1))noise(t,.03,.18,3200,2200);  // kod
-  tone(880,4.2,.15,.15,'square');
-  noise(4.5,1,.25,300,3000);
-  tone(60,9.4,2.2,.25,'sawtooth',480);   // zaryad
-  tone(120,9.8,1.8,.15,'triangle',960);
-  noise(11.6,1.3,.5,400,5000);           // otilish
-  tone(300,11.6,1.3,.15,'sine',1800);
-  tone(140,BOOM,1.6,.9,'sine',30);       // portlash
-  noise(BOOM,1.8,.8,4000,120,'lowpass');
-  for(let i=0;i<45;i++)tone(rnd(1500,4500),13.1+rnd(0,2.5),.25,.04);
+  const rev=ac.createConvolver(),ir=ac.createBuffer(2,ac.sampleRate*2,ac.sampleRate);
+  for(let c=0;c<2;c++){const a=ir.getChannelData(c);
+    for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/a.length,3);}
+  rev.buffer=ir;
+  room=ac.createGain();room.gain.value=.25;
+  room.connect(rev);rev.connect(soft);
 
-  const chords=[[262,330,392],[220,262,330],[175,220,262],[196,247,294]]; // musiqa
-  for(let i=0;i<12;i++){
-    const t=14.5+i*2,c=chords[i%4];
-    c.forEach(f=>tone(f,t,2.4,.06,'triangle'));
-    [0,1,2,1].forEach((n,j)=>tone(c[n]*4,t+j*.5,.9,.08));
+  for(let t=.4;t<3.2;t+=rnd(.09,.15))key(t);
+  for(let t=4.9;t<8.8;t+=rnd(.07,.14))key(t);
+
+  puff(4.5,1.1,.12,250,900,'bandpass');
+  [131,196,262].forEach(f=>note(f,9.4,3,.07,1.8));
+  puff(11.6,1.3,.15,300,1400,'bandpass');
+  puff(BOOM,2,.6,600,60,'lowpass');
+  note(65,BOOM,1.8,.35);
+
+  const C=523,D=587,E=659,F=698,G=784;
+  const head=[[E,1],[E,1],[E,2],[E,1],[E,1],[E,2],[E,1],[G,1],[C,1.5],[D,.5],[E,4],
+    [F,1],[F,1],[F,1.5],[F,.5],[F,1],[E,1],[E,1],[E,.5],[E,.5]];
+  const tune=[...head,[E,1],[D,1],[D,1],[E,1],[D,2],[G,2],
+    ...head,[G,1],[G,1],[F,1],[D,1],[C,4]];
+  const Cm=[131,262,330,392],Fm=[175,262,349,440],Dm=[147,294,370,440],Gm=[196,247,392,392];
+  const bars=[Cm,Cm,Cm,Cm,Fm,Cm,Dm,Gm,Cm,Cm,Cm,Cm,Fm,Cm,Gm,Cm];
+  const beat=.42;
+
+  for(let r=0;r<2;r++){
+    const start=BOOM+.9+r*64*beat;
+    let t=start;
+    for(const[f,n]of tune){
+      note(f,t,n*beat+.5,.16,.01);
+      note(f*2,t,n*beat*.6,.025,.01);
+      t+=n*beat;
+    }
+    bars.forEach((c,i)=>{
+      const s=start+i*4*beat;
+      c.slice(1).forEach(f=>note(f,s,4*beat+.6,.035,.5,'triangle'));
+      note(c[0],s,2*beat,.12,.03);
+      note(c[0]*1.5,s+2*beat,2*beat,.08,.03);
+    });
   }
 }
 
